@@ -1,0 +1,1895 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Карта целей 9×9 — Метод Мандалы</title>
+
+  <!-- Шрифты Inter и Manrope -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Библиотеки для генерации PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    :root {
+      --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-display: 'Manrope', 'Inter', sans-serif;
+    }
+
+    body {
+      font-family: var(--font-main);
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3 {
+      font-family: var(--font-display);
+    }
+
+    /* Основная сетка 3×3 из больших блоков */
+    .mandala-outer-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+    }
+
+    /* Внутренняя сетка 3×3 внутри каждого блока */
+    .mandala-inner-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      padding: 6px;
+      border-radius: 14px;
+      position: relative;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    /* Ячейка матрицы */
+    .mandala-cell {
+      position: relative;
+      aspect-ratio: 1 / 0.86;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 5px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+      overflow: hidden;
+    }
+
+    .mandala-cell:focus-within {
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.45);
+      z-index: 5;
+    }
+
+    /* Поле ввода внутри ячейки */
+    .cell-textarea {
+      width: 100%;
+      height: 100%;
+      resize: none;
+      border: none;
+      outline: none;
+      background: transparent;
+      text-align: center;
+      font-family: inherit;
+      font-size: clamp(9.5px, 0.8vw, 12px);
+      line-height: 1.24;
+      color: inherit;
+      overflow: hidden;
+      padding: 2px;
+    }
+
+    /* В режиме фокуса шрифт крупнее */
+    .focus-mode .mandala-outer-grid {
+      grid-template-columns: 1fr;
+      max-width: 660px;
+      margin: 0 auto;
+    }
+
+    .focus-mode .mandala-inner-grid {
+      gap: 10px;
+      padding: 14px;
+      border-radius: 20px;
+    }
+
+    .focus-mode .mandala-cell {
+      aspect-ratio: 1 / 0.8;
+      padding: 12px;
+      border-radius: 12px;
+    }
+
+    .focus-mode .cell-textarea {
+      font-size: 15px;
+      line-height: 1.35;
+    }
+
+    .focus-mode .cell-is-year .cell-textarea {
+      font-size: 26px !important;
+    }
+
+    .focus-mode .cell-is-goal .cell-textarea {
+      font-size: 16.5px !important;
+    }
+
+    /* Кнопка выпадающего списка в углу ячейки */
+    .cell-dropdown-btn {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      opacity: 0.35;
+      transition: opacity 0.15s ease, background-color 0.15s ease;
+      cursor: pointer;
+      z-index: 4;
+      color: currentColor;
+    }
+
+    .mandala-cell:hover .cell-dropdown-btn,
+    .mandala-cell:focus-within .cell-dropdown-btn,
+    .focus-mode .cell-dropdown-btn {
+      opacity: 0.92;
+    }
+
+    .cell-dropdown-btn:hover {
+      background-color: rgba(15, 23, 42, 0.12);
+    }
+
+    /* Плавающие кнопки управления на блоке (фокус и волшебная палочка) */
+    .block-actions {
+      position: absolute;
+      top: -9px;
+      right: -6px;
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      z-index: 10;
+    }
+
+    .mandala-inner-grid:hover .block-actions,
+    .block-actions:focus-within {
+      opacity: 1;
+    }
+
+    .block-action-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #475569;
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .block-action-btn:hover {
+      background: #4f46e5;
+      color: #ffffff;
+      border-color: #4f46e5;
+      transform: scale(1.08);
+    }
+
+    @media (max-width: 768px) {
+      .block-actions {
+        opacity: 0.95;
+      }
+    }
+
+    /* Текстовый слой для идеального рендера PDF */
+    .pdf-text-mirror {
+      display: none;
+      width: 100%;
+      height: 100%;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      word-break: break-word;
+      white-space: pre-wrap;
+      line-height: 1.22;
+      font-size: 10.5px;
+      padding: 2px;
+    }
+
+    /* Режим экспорта в PDF */
+    .exporting-pdf .no-export {
+      display: none !important;
+    }
+
+    .exporting-pdf .cell-textarea {
+      display: none !important;
+    }
+
+    .exporting-pdf .pdf-text-mirror {
+      display: flex !important;
+    }
+
+    .exporting-pdf .mandala-cell {
+      box-shadow: none !important;
+    }
+
+    /* Скроллбар в выпадающем меню */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 999px;
+    }
+
+    /* Стили печати на 1 лист A4 landscape */
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 7mm;
+      }
+
+      body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print,
+      .no-export,
+      #dropdown-menu,
+      #templates-menu,
+      #confirm-modal,
+      #toast-container {
+        display: none !important;
+      }
+
+      #mandala-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+      }
+
+      .mandala-outer-grid {
+        gap: 6px !important;
+        min-width: 0 !important;
+      }
+
+      .mandala-inner-grid {
+        gap: 3px !important;
+        padding: 4px !important;
+      }
+
+      .mandala-cell {
+        aspect-ratio: auto !important;
+        min-height: 48px !important;
+      }
+
+      .cell-textarea {
+        display: none !important;
+      }
+
+      .pdf-text-mirror {
+        display: flex !important;
+        font-size: 9px !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Верхняя панель управления -->
+  <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-xs">
+    <div class="max-w-[1480px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Логотип -->
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-sm shadow-sm">
+          9×9
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Карта целей</h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">Метод Мандалы • 200+ идей и PDF</p>
+        </div>
+      </div>
+
+      <!-- Центральная группа: Примеры, Режим вида, Темы -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Выпадающее меню: Примеры 2027 -->
+        <div class="relative">
+          <button
+            id="btn-templates-toggle"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition cursor-pointer inline-flex items-center gap-1.5"
+          >
+            <span>✨ Примеры 2027</span>
+            <span class="text-[10px]">▼</span>
+          </button>
+
+          <div
+            id="templates-menu"
+            class="hidden absolute left-0 mt-1.5 w-72 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50"
+          >
+            <div class="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+              Готовые карты (81 ячейка)
+            </div>
+            <div id="templates-list" class="py-1"></div>
+          </div>
+        </div>
+
+        <!-- Переключение режима: Вся карта 9×9 / Фокус 3×3 -->
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-medium">
+          <button id="btn-mode-full" type="button" class="mode-btn px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Вся карта 9×9
+          </button>
+          <button id="btn-mode-focus" type="button" class="mode-btn px-2.5 py-1 rounded-lg transition cursor-pointer">
+            Фокус 3×3
+          </button>
+        </div>
+
+        <!-- Выбор цветовой темы -->
+        <div class="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-xl border border-slate-200">
+          <span class="text-xs text-slate-500 hidden md:inline">Тема:</span>
+          <select
+            id="theme-select"
+            class="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none cursor-pointer py-0.5"
+          >
+            <option value="pastel">Пастель</option>
+            <option value="emerald">Изумруд</option>
+            <option value="lavender">Лаванда</option>
+            <option value="sunset">Закат</option>
+            <option value="mono">Ч/Б для печати</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Правая группа: Счётчик, Очистить, Печать, PDF -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="header-filled-counter">1 / 81</span>
+        </div>
+
+        <button
+          id="btn-clear-all"
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-600 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition cursor-pointer"
+        >
+          Очистить
+        </button>
+
+        <button
+          id="btn-print"
+          type="button"
+          class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 transition cursor-pointer hidden sm:inline-flex items-center gap-1"
+        >
+          🖨️ Печать
+        </button>
+
+        <button
+          id="btn-download-pdf"
+          type="button"
+          class="px-4 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98] shadow-sm shadow-indigo-200 transition cursor-pointer inline-flex items-center gap-1.5"
+        >
+          <span>📄</span>
+          <span id="pdf-btn-text">Скачать PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Панель режима фокуса 3×3 (с мини-картой и автозаполнением шагов) -->
+  <div id="focus-bar" class="no-print hidden bg-indigo-50/90 border-b border-indigo-100">
+    <div class="max-w-[1480px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Мини-карта 3×3 -->
+        <div id="focus-minimap" class="grid grid-cols-3 gap-1 p-1 bg-white rounded-lg border border-indigo-200 shadow-2xs"></div>
+        <div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-indigo-500">Режим фокуса 3×3</div>
+          <div id="focus-block-title" class="text-sm sm:text-base font-bold text-slate-900">Центральный блок</div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="btn-autofill-block"
+          type="button"
+          class="px-3 py-1.5 rounded-xl bg-amber-100 text-amber-900 hover:bg-amber-200 border border-amber-300 text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
+        >
+          <span>🎲</span>
+          <span>Заполнить шаги</span>
+        </button>
+
+        <div class="flex items-center gap-1">
+          <button id="btn-prev-block" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer">
+            ← Пред.
+          </button>
+          <button id="btn-next-block" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer">
+            След. →
+          </button>
+        </div>
+
+        <button id="btn-exit-focus" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition cursor-pointer">
+          Вся карта 9×9
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Основная рабочая область -->
+  <main class="flex-1 max-w-[1480px] w-full mx-auto px-2 sm:px-5 py-4 sm:py-5">
+    <!-- Подсказка и статус -->
+    <div class="no-print mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
+      <p>
+        💡 Кликните <strong class="text-slate-700">▼</strong> в любой ячейке для выбора из 200+ идей с поиском или нажмите <strong class="text-slate-700">🪄</strong> на внешнем блоке, чтобы заполнить все 8 шагов за 1 клик.
+      </p>
+      <p id="autosave-status" class="text-emerald-600 font-medium">✓ Автосохранение включено</p>
+    </div>
+
+    <!-- Контейнер с прокруткой на узких экранах -->
+    <div class="overflow-x-auto pb-4">
+      <!-- Лист, который экспортируется в PDF -->
+      <div
+        id="mandala-sheet"
+        class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 min-w-[860px] lg:min-w-0 mx-auto transition-all"
+      >
+        <!-- Шапка листа для PDF -->
+        <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+          <div>
+            <h2 id="sheet-title" class="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              Карта целей на 2027 год
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">Метод Мандалы (Харады) • 8 больших целей и 64 шага к их достижению</p>
+          </div>
+          <div class="text-right text-xs text-slate-400">
+            <span id="sheet-filled-counter" class="font-semibold text-slate-500">Заполнено: 1 / 81</span>
+          </div>
+        </div>
+
+        <!-- Сетка 9×9 -->
+        <div id="mandala-grid" class="mandala-outer-grid"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Умное выпадающее меню (Popover) с поиском и категориями -->
+  <div
+    id="dropdown-menu"
+    class="no-print hidden fixed z-50 w-80 max-w-[92vw] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
+    role="dialog"
+  >
+    <!-- Первая строчка: Написать свой вариант -->
+    <button
+      id="dd-custom-btn"
+      type="button"
+      class="w-full text-left px-3.5 py-2.5 text-sm text-indigo-700 font-semibold bg-indigo-50/70 hover:bg-indigo-100 border-b border-indigo-100 flex items-center gap-2 transition cursor-pointer"
+    >
+      <span>✍️</span>
+      <span>Написать свой вариант</span>
+    </button>
+
+    <!-- Быстрый поиск -->
+    <div class="p-2 border-b border-slate-100 bg-slate-50/70">
+      <input
+        id="dd-search-input"
+        type="text"
+        placeholder="🔍 Поиск по всем вариантам..."
+        class="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-400"
+      />
+    </div>
+
+    <!-- Переключатель категорий (для шагов и больших целей) -->
+    <div id="dd-categories-bar" class="hidden px-2 py-1.5 border-b border-slate-100 bg-white flex gap-1 overflow-x-auto custom-scroll"></div>
+
+    <!-- Список вариантов -->
+    <div id="dd-options-list" class="max-h-64 overflow-y-auto custom-scroll py-1 text-xs sm:text-sm"></div>
+  </div>
+
+  <!-- Модальное окно подтверждения очистки -->
+  <div
+    id="confirm-modal"
+    class="no-print hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6">
+      <h3 class="text-lg font-bold text-slate-900">Очистить всю карту?</h3>
+      <p class="text-sm text-slate-600 mt-2">
+        Все введённые цели и шаги будут удалены. В центре останется только «2027».
+      </p>
+      <div class="mt-6 flex items-center justify-end gap-2">
+        <button id="btn-cancel-clear" type="button" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+          Отмена
+        </button>
+        <button id="btn-confirm-clear" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer">
+          Да, очистить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Контейнер уведомлений -->
+  <div id="toast-container" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. БАЗА ЗНАНИЙ: 16 КАТЕГОРИЙ, 200+ УНИКАЛЬНЫХ ШАГОВ, 6 ШАБЛОНОВ 2027
+     * =========================================================================
+     */
+    const STORAGE_KEY = 'mandala_goals_2027_v2';
+    const DIRECTION_INDICES = [0, 1, 2, 3, 5, 6, 7, 8];
+
+    // Варианты для центральной ячейки (Год / Главный фокус)
+    const YEAR_SUGGESTIONS = [
+      '2027',
+      '2027 — Год прорыва',
+      '2027: Баланс и рост',
+      'Мой лучший 2027',
+      'Путь к свободе',
+      'Год больших перемен',
+      '2027: Энергия и фокус',
+      'Год финансового роста',
+      '2028'
+    ];
+
+    // 16 категорий больших целей + 12–15 конкретных шагов в каждой (всего > 210 шагов)
+    const GOAL_LIBRARY = [
+      {
+        id: 'health',
+        icon: '💚',
+        name: 'Здоровье и энергия',
+        goals: ['Здоровье и энергия', 'Крепкое здоровье', 'Высокий уровень энергии', 'Здоровый образ жизни'],
+        keywords: ['здоров', 'энерг', 'самочувств', 'витамин', 'сон', 'питан', 'чек-ап'],
+        steps: [
+          'Полный чек-ап и анализы крови',
+          'Сон 8 часов, отбой до 23:00',
+          '10 000 шагов каждый день',
+          'Пить 2 литра чистой воды в день',
+          'Стоматолог 2 раза в год',
+          'Утренняя зарядка 15 минут',
+          'Отказ от сахара на 30 дней',
+          'Курс массажа спины и шеи',
+          'Витамины строго по анализам',
+          'Контрастный душ по утрам',
+          'Готовить полезную еду дома',
+          'Ежедневная растяжка 10 минут',
+          'Отказ от алкоголя и фастфуда',
+          'Прогулка на свежем воздухе днём'
+        ]
+      },
+      {
+        id: 'sport',
+        icon: '🏋️',
+        name: 'Спорт и тело',
+        goals: ['Спорт и тело', 'Отличная физическая форма', 'Сила и выносливость', 'Бег и фитнес'],
+        keywords: ['спорт', 'тело', 'фитнес', 'бег', 'зал', 'тренировк', 'вес', 'мышц', 'марафон'],
+        steps: [
+          '3 силовые тренировки в неделю',
+          'Пробежать 10 км без остановки',
+          'Заняться с персональным тренером',
+          'Достичь целевого веса и формы',
+          'Плавание в бассейне 2 раза/нед',
+          'Подтягиваться 10 раз чисто',
+          'Планка 3 минуты ежедневно',
+          'Йога или пилатес по выходным',
+          'Отслеживать белок и КБЖУ',
+          'Попробовать новый вид спорта',
+          'Участвовать в городском забеге',
+          'Тренировка осанки и спины',
+          '100 отжиманий в неделю'
+        ]
+      },
+      {
+        id: 'finance',
+        icon: '💰',
+        name: 'Финансы и капитал',
+        goals: ['Финансы и капитал', 'Финансовая свобода', 'Рост дохода и капитал', 'Личный бюджет'],
+        keywords: ['финанс', 'капитал', 'деньг', 'инвест', 'доход', 'бюджет', 'долг', 'накоп'],
+        steps: [
+          'Собрать подушку на 6 месяцев',
+          'Откладывать 20% с каждого дохода',
+          'Вести ежедневный учёт расходов',
+          'Полностью закрыть кредиты и долги',
+          'Открыть и пополнять брокерский счёт',
+          'Создать источник пассивного дохода',
+          'Увеличить ежемесячный доход на 30%',
+          'Оформить все налоговые вычеты',
+          'Провести аудит и отмену подписок',
+          'Прочитать 5 книг по финансам',
+          'Диверсифицировать накопления',
+          'Составить план крупных покупок',
+          'Откладывать на отпуск заранее'
+        ]
+      },
+      {
+        id: 'career',
+        icon: '🚀',
+        name: 'Карьера и рост',
+        goals: ['Карьера и рост', 'Прорыв в карьере', 'Новая должность', 'Профессиональный рост'],
+        keywords: ['карьер', 'работ', 'должност', 'повышен', 'оффер', 'резюме', 'грейд', 'професс'],
+        steps: [
+          'Получить повышение или новый грейд',
+          'Обновить резюме и портфолио',
+          'Получить профильную сертификацию',
+          'Найти сильного ментора в сфере',
+          'Внедрить AI-инструменты в работу',
+          'Выступить с докладом на митапе',
+          'Запустить сильный пет-проект',
+          'Развивать профиль в LinkedIn',
+          'Прокачать навыки переговоров',
+          'Провести 20 встреч с экспертами',
+          'Пройти 5 пробных собеседований',
+          'Взять лидерство в ключевом проекте',
+          'Повысить ставку / зарплату на 25%'
+        ]
+      },
+      {
+        id: 'business',
+        icon: '💼',
+        name: 'Свой бизнес / Фриланс',
+        goals: ['Свой бизнес', 'Фриланс и проекты', 'Запуск стартапа', 'Собственное дело'],
+        keywords: ['бизнес', 'фриланс', 'стартап', 'клиент', 'продаж', 'проект', 'дело', 'агентств'],
+        steps: [
+          'Запустить MVP за 30 дней',
+          'Привлечь первых 10 платящих клиентов',
+          'Выстроить стабильную воронку продаж',
+          'Внедрить CRM-систему учёта',
+          'Посчитать юнит-экономику и маржу',
+          'Провести 30 кастдев-интервью',
+          'Нанять ассистента и делегировать',
+          'Оформить 20 сильных кейсов',
+          'Найти 3 стратегических партнёров',
+          'Запустить системный маркетинг',
+          'Выйти на стабильную прибыль',
+          'Автоматизировать рутинные процессы',
+          'Собрать отзывы от 100% клиентов'
+        ]
+      },
+      {
+        id: 'education',
+        icon: '🎓',
+        name: 'Образование и языки',
+        goals: ['Образование и языки', 'Обучение и развитие', 'Английский язык', 'Новые навыки'],
+        keywords: ['обучен', 'образован', 'язык', 'англ', 'учеб', 'книг', 'курс', 'навык', 'экзамен'],
+        steps: [
+          'Подтянуть английский до уровня B2',
+          'Заниматься языком 15 мин каждый день',
+          'Читать минимум 20 страниц в день',
+          'Пройти 2 глубоких профильных курса',
+          'Собрать личную базу знаний в Notion',
+          'Пройти курс публичных выступлений',
+          'Слушать полезные подкасты в дороге',
+          'Ходить в разговорный клуб раз в нед.',
+          'Сдать международный экзамен',
+          'Изучить основы работы с нейросетями',
+          'Прочитать 24 книги за год',
+          'Вести конспект главных инсайтов',
+          'Освоить новый прикладной навык'
+        ]
+      },
+      {
+        id: 'family',
+        icon: '❤️',
+        name: 'Семья и отношения',
+        goals: ['Семья и отношения', 'Любовь и гармония', 'Крепкая семья', 'Близкие отношения'],
+        keywords: ['семь', 'отношен', 'любов', 'брак', 'дет', 'родител', 'партнер', 'близк'],
+        steps: [
+          'Свидание вдвоём раз в неделю',
+          'Звонить родителям каждое воскресенье',
+          'Семейные ужины без телефонов',
+          'Организовать совместный отпуск',
+          'Создать тёплую семейную традицию',
+          'Сделать печатный фотоальбом года',
+          'Практиковать открытые разговоры',
+          'Дарить маленькие подарки без повода',
+          'Проводить выходные вместе на природе',
+          'Устроить семейную фотосессию',
+          'Поддерживать мечты друг друга',
+          'Планировать общий бюджет вместе',
+          'Говорить слова благодарности каждый день'
+        ]
+      },
+      {
+        id: 'friends',
+        icon: '🤝',
+        name: 'Друзья и нетворкинг',
+        goals: ['Друзья и нетворкинг', 'Сильное окружение', 'Общение и связи', 'Сообщество'],
+        keywords: ['друз', 'нетворкинг', 'окружен', 'общен', 'связ', 'люд', 'сообществ', 'комьюнити'],
+        steps: [
+          'Встречаться с друзьями 2 раза в месяц',
+          'Завести 12 новых полезных знакомств',
+          'Вступить в профильное комьюнити',
+          'Организовать домашний ужин для друзей',
+          'Ходить на 1 нетворкинг-ивент в месяц',
+          'Поздравлять близких лично, не шаблонно',
+          'Помогать людям без ожидания выгоды',
+          'Найти бадди по целям на 2027 год',
+          'Выезжать с друзьями на природу',
+          'Поддерживать связь со старыми друзьями',
+          'Играть в настольные игры раз в месяц',
+          'Расширять круг единомышленников'
+        ]
+      },
+      {
+        id: 'travel',
+        icon: '✈️',
+        name: 'Путешествия и впечатления',
+        goals: ['Путешествия и впечатления', 'Путешествия по миру', 'Яркие эмоции', 'Открытие мира'],
+        keywords: ['путешеств', 'отпуск', 'мир', 'стран', 'поездк', 'впечатлен', 'море', 'гор'],
+        steps: [
+          'Посетить 3 новые страны',
+          'Устраивать уикенд-трип раз в квартал',
+          'Сходить в горы с палаткой',
+          'Создать отдельный бюджет на поездки',
+          'Проверить загранпаспорт и визы',
+          'Вести красивый тревел-дневник',
+          'Съездить в гастротур в новый регион',
+          'Увидеть море и встретить рассвет',
+          'Открыть 5 новых мест в своей стране',
+          'Сделать 1 сольное путешествие',
+          'Собрать идеальный чек-лист вещей',
+          'Попробовать 5 необычных активностей'
+        ]
+      },
+      {
+        id: 'creativity',
+        icon: '🎨',
+        name: 'Творчество и хобби',
+        goals: ['Творчество и хобби', 'Искусство и самовыражение', 'Любимое хобби', 'Творческий проект'],
+        keywords: ['творчеств', 'хобби', 'искусств', 'музык', 'рисов', 'фото', 'книг', 'танц'],
+        steps: [
+          'Уделять хобби 3 часа каждую неделю',
+          'Освоить музыкальный инструмент',
+          'Попробовать рисование или керамику',
+          'Написать книгу или цикл рассказов',
+          'Ходить в театр и музеи раз в месяц',
+          'Пройти 4 творческих мастер-класса',
+          'Записаться на танцы или вокал',
+          'Создать 12 законченных работ за год',
+          'Участвовать в творческом челлендже',
+          'Оборудовать творческий уголок дома',
+          'Освоить мобильную или плёночную фото',
+          'Поделиться творчеством с аудиторией'
+        ]
+      },
+      {
+        id: 'mental',
+        icon: '🧘',
+        name: 'Ментальное здоровье',
+        goals: ['Ментальное здоровье', 'Внутренний покой', 'Отдых и баланс', 'Осознанность'],
+        keywords: ['ментал', 'психолог', 'баланс', 'отдых', 'спокойств', 'осознанн', 'стресс', 'медитац'],
+        steps: [
+          'Регулярные сессии с психологом',
+          'Вести дневник благодарности вечером',
+          'Цифровой детокс по воскресеньям',
+          'Медитация 10 минут каждое утро',
+          'Выстраивать здоровые личные границы',
+          'Прогулки на природе без наушников',
+          'Читать новости не более 10 мин/день',
+          'Разрешить себе отдых без чувства вины',
+          'Не работать после 19:00 и в выходные',
+          'Дыхательные практики при стрессе',
+          'Учиться спокойно говорить «нет»',
+          'Устраивать день тишины раз в месяц'
+        ]
+      },
+      {
+        id: 'home',
+        icon: '🏡',
+        name: 'Дом и уют',
+        goals: ['Дом и уют', 'Комфортное пространство', 'Порядок дома', 'Обновление жилья'],
+        keywords: ['дом', 'уют', 'интерьер', 'квартир', 'ремонт', 'порядок', 'пространств', 'жиль'],
+        steps: [
+          'Провести полное расхламление дома',
+          'Оборудовать эргономичное рабочее место',
+          'Завести красивые комнатные растения',
+          'Обновить декор и освещение комнат',
+          'Собрать удобный капсульный гардероб',
+          'Навести порядок в документах и файлах',
+          'Планировать меню и закупки на неделю',
+          'Сделать генеральную ревизию кухни',
+          'Заменить старый текстиль и постельное',
+          'Настроить удобную систему хранения',
+          'Завершить мелкий ремонт в квартире',
+          'Создать уютную зону для чтения'
+        ]
+      },
+      {
+        id: 'brand',
+        icon: '📣',
+        name: 'Личный бренд',
+        goals: ['Личный бренд', 'Блог и медиа', 'Экспертность и голос', 'Аудитория и контент'],
+        keywords: ['бренд', 'блог', 'контент', 'соцсет', 'аудитор', 'телеграм', 'youtube', 'медиа'],
+        steps: [
+          'Вести Telegram-канал (3 поста/нед)',
+          'Вырастить аудиторию до 5 000 человек',
+          'Снять 24 полезных коротких видео',
+          'Провести профессиональную фотосессию',
+          'Сделать личный сайт-визитку',
+          'Написать 6 экспертных статей в СМИ',
+          'Попасть в гости на 3 подкаста',
+          'Определить чёткое позиционирование',
+          'Создать бесплатный лид-магнит / гайд',
+          'Делать коллаборации с экспертами',
+          'Отвечать на все комментарии и сообщения',
+          'Составить контент-план на квартал'
+        ]
+      },
+      {
+        id: 'productivity',
+        icon: '⚡',
+        name: 'Продуктивность',
+        goals: ['Продуктивность', 'Система и фокус', 'Тайм-менеджмент', 'Личная эффективность'],
+        keywords: ['продуктивн', 'фокус', 'тайм', 'планирован', 'систем', 'эффективн', 'привычк'],
+        steps: [
+          'Планировать день с вечера (3 главные задачи)',
+          'Подводить итоги каждое воскресенье',
+          'Работать блоками глубокого фокуса (90 мин)',
+          'Отключить лишние уведомления в телефоне',
+          'Разобрать почту до Inbox Zero',
+          'Внедрить трекер ключевых привычек',
+          'Использовать правило 2 минут для мелочей',
+          'Проводить ежемесячный ревью целей',
+          'Убрать телефон из спальни на ночь',
+          'Автоматизировать повторяющиеся дела',
+          'Сократить экранное время на 30%',
+          'Начинать утро без скроллинга ленты'
+        ]
+      },
+      {
+        id: 'style',
+        icon: '✨',
+        name: 'Стиль и уход',
+        goals: ['Стиль и уход', 'Красота и уверенность', 'Имидж и гардероб', 'Уход за собой'],
+        keywords: ['стиль', 'уход', 'гардероб', 'имидж', 'красот', 'одежд', 'внешн'],
+        steps: [
+          'Разобрать гардероб и убрать лишнее',
+          'Подобрать базовую капсулу по сезонам',
+          'Выстроить ежедневный уход за кожей',
+          'Посетить косметолога / дерматолога',
+          'Найти своего мастера по волосам',
+          'Подобрать качественную удобную обувь',
+          'Выбрать свой фирменный парфюм',
+          'Следить за осанкой и походкой',
+          'Консультация со стилистом',
+          'Обновить спортивную и домашнюю одежду',
+          'Регулярный маникюр и уход за руками',
+          'Инвестировать в 3 качественные вещи'
+        ]
+      },
+      {
+        id: 'impact',
+        icon: '🌍',
+        name: 'Вклад в мир и ценности',
+        goals: ['Вклад в мир и ценности', 'Благотворительность', 'Польза обществу', 'Смысл и миссия'],
+        keywords: ['вклад', 'благотворительн', 'волонтер', 'ценност', 'мисси', 'эколог', 'помощ'],
+        steps: [
+          'Настроить регулярный донат в фонд',
+          'Стать волонтёром на 2 мероприятиях',
+          'Сортировать отходы и сдавать вторсырьё',
+          'Отдать хорошие ненужные вещи на помощь',
+          'Стать бесплатным ментором для новичка',
+          'Поддержать приют для животных',
+          'Посадить дерево или участвовать в субботнике',
+          'Делиться знаниями открыто и бесплатно',
+          'Поддерживать локальных мастеров',
+          'Сформулировать личные 5 ценностей года',
+          'Сократить использование пластика',
+          'Сделать 12 добрых дел анонимно'
+        ]
+      }
+    ];
+
+    // 6 полностью заполненных шаблонов на 2027 год (81 ячейка в каждом)
+    const TEMPLATES_2027 = [
+      {
+        id: 'balance',
+        icon: '⚖️',
+        title: 'Гармоничный 2027 (Баланс жизни)',
+        desc: '8 главных сфер жизни в равновесии',
+        year: '2027: Баланс',
+        blocks: {
+          0: { title: 'Здоровье и энергия', steps: ['Полный чек-ап и анализы', 'Сон 8 ч, отбой до 23:00', '10 000 шагов каждый день', 'Пить 2 л воды в день', 'Утренняя зарядка 15 мин', 'Стоматолог 2 раза в год', 'Отказ от сахара на 30 дней', 'Курс массажа спины'] },
+          1: { title: 'Финансы и капитал', steps: ['Подушка на 6 месяцев', 'Откладывать 20% дохода', 'Учёт доходов и расходов', 'Открыть брокерский счёт', 'Закрыть все кредиты', 'Увеличить доход на 30%', 'Аудит лишних подписок', 'Оформить налоговый вычет'] },
+          2: { title: 'Карьера и рост', steps: ['Получить повышение', 'Обновить портфолио', 'Найти ментора в сфере', 'Внедрить AI в работу', 'Выступить на митапе', 'Прокачать переговоры', 'Пройти сертификацию', 'Лидерство в проекте'] },
+          3: { title: 'Семья и отношения', steps: ['Свидание раз в неделю', 'Звонить родителям', 'Ужины без телефонов', 'Совместный отпуск', 'Семейная традиция', 'Фотоальбом года', 'Открытые разговоры', 'Подарки без повода'] },
+          5: { title: 'Образование и языки', steps: ['Английский до B2', 'Язык 15 мин в день', '20 страниц книг в день', '2 профильных курса', 'База знаний в Notion', 'Разговорный клуб', 'Подкасты в дороге', 'Конспект главных идей'] },
+          6: { title: 'Путешествия', steps: ['3 новые страны', 'Уикенд-трип раз в квартал', 'Поход в горы', 'Бюджет на поездки', 'Проверить документы', 'Тревел-дневник', 'Гастротур по региону', 'Отпуск у моря'] },
+          7: { title: 'Творчество и хобби', steps: ['3 ч на хобби в неделю', 'Рисование / керамика', 'Театр и музеи раз в мес', '4 мастер-класса', '12 готовых работ', 'Уютный уголок дома', 'Творческий челлендж', 'Новые материалы'] },
+          8: { title: 'Ментальное здоровье', steps: ['Сессии с психологом', 'Дневник благодарности', 'Цифровой детокс в вс', 'Медитация 10 мин утром', 'Личные границы', 'Прогулки без наушников', 'Меньше новостей', 'Отдых без чувства вины'] }
+        }
+      },
+      {
+        id: 'career_money',
+        icon: '🚀',
+        title: 'Карьера и финансы (Прорыв)',
+        desc: 'Максимальный фокус на доходе и росте',
+        year: '2027 — Прорыв',
+        blocks: {
+          0: { title: 'Карьера и рост', steps: ['Выйти на новый грейд', 'Обновить резюме и кейсы', 'Пройти 5 собеседований', 'Найти сильного ментора', 'Выступить на конференции', 'Взять крупный проект', 'Повысить оклад на 35%', 'Прокачать менеджмент'] },
+          1: { title: 'Финансы и капитал', steps: ['Подушка на 9 месяцев', 'Инвестировать 25% дохода', 'Диверсификация портфеля', 'Пассивный доход', 'Учёт бюджета каждый день', 'Налоговые вычеты', 'Закрыть все долги', 'План крупных покупок'] },
+          2: { title: 'Личный бренд', steps: ['Telegram-канал 3 поста/нед', 'Аудитория 5 000+', 'Сайт-визитка эксперта', '6 статей в профильных СМИ', 'Гость на 3 подкастах', 'Проф. фотосессия', 'Коллаборации с коллегами', 'Создать гайд-лидмагнит'] },
+          3: { title: 'Образование и языки', steps: ['Деловой английский C1', 'Курс по стратегии', 'Внедрить AI-агентов', '24 бизнес-книги за год', 'Публичные выступления', 'Курс переговоров', 'База знаний в Notion', 'Сертификация эксперта'] },
+          5: { title: 'Друзья и нетворкинг', steps: ['20 встреч с топами', 'Вступить в бизнес-клуб', '1 ивент каждый месяц', 'Найти бадди по целям', 'Помогать связями', 'Мастермайнд-группа', 'Ужины с сильными людьми', 'Поддерживать контакты'] },
+          6: { title: 'Продуктивность', steps: ['Глубокий фокус 90 мин', '3 главные задачи дня', 'Итоги каждое воскресенье', 'Inbox Zero в почте', 'Убрать уведомления', 'Трекер привычек', 'Делегировать быт', 'Экранное время -30%'] },
+          7: { title: 'Здоровье и энергия', steps: ['Сон строго 8 часов', 'Чек-ап и витамины', 'Силовые 3 раза в неделю', '10 000 шагов в день', 'Без сахара и алкоголя', 'Курс массажа', '2 л воды ежедневно', 'Контрастный душ'] },
+          8: { title: 'Ментальное здоровье', steps: ['Коуч / психолог', 'Отдых без чувства вины', 'Детокс по воскресеньям', 'Не работать после 20:00', 'Медитация 10 минут', 'Отпуск 2 раза в год', 'Личные границы', 'Прогулки в парке'] }
+        }
+      },
+      {
+        id: 'business',
+        icon: '💼',
+        title: 'Свой бизнес с нуля',
+        desc: 'Пошаговый запуск и масштабирование дела',
+        year: 'Бизнес 2027',
+        blocks: {
+          0: { title: 'Продукт и MVP', steps: ['30 кастдев-интервью', 'Запустить MVP за 30 дней', 'Собрать первые отзывы', 'Упаковать ценность', 'Сделать лендинг', 'Линейка тарифов', 'Улучшить онбординг', 'Контроль качества'] },
+          1: { title: 'Продажи и клиенты', steps: ['Первые 10 клиентов', 'Выстроить воронку', 'Внедрить CRM-систему', 'Скрипты и КП', '20 сильных кейсов', 'Повторные продажи', 'Партнёрская программа', 'NPS и отзывы клиентов'] },
+          2: { title: 'Маркетинг и бренд', steps: ['Контент-план на квартал', 'Тест 3 каналов трафика', 'Telegram + YouTube', 'Бесплатный лид-магнит', 'Коллаборации с блогерами', 'SEO и статьи', 'Email-рассылка', 'Аналитика заявок'] },
+          3: { title: 'Финансы бизнеса', steps: ['Посчитать юнит-экономику', 'Учёт ДДС и ОПиУ', 'Разделить личное и бизнес', 'Резервный фонд бизнеса', 'Выйти на чистую прибыль', 'Оптимизация налогов', 'Финансовая модель года', 'Реинвестировать 30%'] },
+          5: { title: 'Команда и процессы', steps: ['Нанять ассистента', 'Описать регламенты', 'Делегировать рутину', 'Еженедельные планёрки', 'Найти 3 подрядчиков', 'Таск-трекер команды', 'Автоматизация задач', 'Культура обратной связи'] },
+          6: { title: 'Нетворкинг', steps: ['Бизнес-сообщество', 'Найти ментора-фаундера', '3 стратегических партнёра', 'Выступить на конференции', 'Мастермайнд раз в 2 нед', 'Нетворкинг 2 раза/мес', 'Знакомства с инвесторами', 'Обмен опытом с рынком'] },
+          7: { title: 'Здоровье основателя', steps: ['Сон минимум 7.5 часов', 'Спорт 3 раза в неделю', 'Чек-ап раз в полгода', 'Выходной без работы', 'Здоровое питание', 'Массаж и баня', '10 000 шагов', 'Витамины по анализам'] },
+          8: { title: 'Обучение и фокус', steps: ['Курс по маркетингу', '12 книг по бизнесу', 'Изучить AI-автоматизацию', 'Ревью метрик раз в нед', 'Фокус на 1 главном', 'Переговоры и продажи', 'Финансовая грамотность', 'Дневник решений'] }
+        }
+      },
+      {
+        id: 'health_sport',
+        icon: '🏃',
+        title: 'Здоровье, спорт и энергия',
+        desc: 'Трансформация тела, сна и самочувствия',
+        year: 'Энергия 2027',
+        blocks: {
+          0: { title: 'Спорт и тело', steps: ['3 силовые в неделю', 'Тренировки с тренером', 'Целевой вес и рельеф', 'Подтягиваться 10 раз', 'Планка 3 минуты', 'Красивая осанка', 'Функциональный тренинг', 'Замеры прогресса раз/мес'] },
+          1: { title: 'Бег и кардио', steps: ['Пробежать 10 км', 'Участие в полумарафоне', '10 000 шагов каждый день', 'Бассейн 2 раза в неделю', 'Велосипед по выходным', 'Пульсовые зоны', 'Беговые кроссовки', 'Утренние пробежки'] },
+          2: { title: 'Питание и вода', steps: ['2 литра воды в день', 'Готовить дома 80% еды', 'Норма белка и клетчатки', '30 дней без сахара', 'Без фастфуда и газировки', 'Планировать меню', 'Больше овощей и зелени', 'Осознанный приём пищи'] },
+          3: { title: 'Сон и восстановление', steps: ['Отбой строго до 23:00', '8 часов сна каждый день', 'Без экранов за час до сна', 'Блэкаут-шторы в спальне', 'Курс массажа раз в кварт.', 'Баня / сауна 2 раза/мес', 'Контрастный душ', 'Дневной отдых 20 мин'] },
+          5: { title: 'Медицина и чек-ап', steps: ['Полный анализ крови', 'Стоматолог 2 раза в год', 'Проверка зрения', 'Витамины по анализам', 'УЗИ и терапевт', 'Проверка осанки/стоп', 'Дерматолог', 'Медкарта в порядке'] },
+          6: { title: 'Гибкость и мобильность', steps: ['Утренняя зарядка 15 мин', 'Растяжка 10 мин вечером', 'Йога по выходным', 'МФР-ролл после зала', 'Разминка каждый час', 'Здоровая спина и шея', 'Пилатес раз в неделю', 'Сесть на шпагат'] },
+          7: { title: 'Ментальный покой', steps: ['Медитация 10 минут', 'Дыхательные практики', 'Прогулки в лесу/парке', 'Цифровой детокс в вс', 'Дневник благодарности', 'Меньше стресса и спешки', 'Здоровые границы', 'Сессии с психологом'] },
+          8: { title: 'Стиль и уход', steps: ['Уход за кожей утром/веч', 'Удобная спортивная форма', 'Обновить гардероб', 'Уход за волосами', 'СПА-день раз в месяц', 'Качественная обувь', 'Свежий парфюм', 'Любить своё отражение'] }
+        }
+      },
+      {
+        id: 'freedom_travel',
+        icon: '🌍',
+        title: 'Творчество, свобода и путешествия',
+        desc: 'Яркая жизнь, хобби, поездки и вдохновение',
+        year: 'Свобода 2027',
+        blocks: {
+          0: { title: 'Путешествия', steps: ['Посетить 4 новые страны', 'Месяц жизни у моря', 'Поход в горы с палаткой', 'Уикенд-трипы по стране', 'Гастротур в новый регион', 'Сольное путешествие', 'Тревел-дневник с фото', 'Визы и паспорта заранее'] },
+          1: { title: 'Творчество и хобби', steps: ['Написать книгу / блог', 'Освоить гитару / пианино', 'Рисование и керамика', '12 творческих работ', 'Театры и выставки/мес', 'Плёночная фотография', 'Танцы 2 раза в неделю', 'Уютная мастерская дома'] },
+          2: { title: 'Удалёнка и фриланс', steps: ['100% удалённый доход', '5 постоянных клиентов', 'Свой цифровой продукт', 'Работать 5 часов в день', 'Портфолио на сайте', 'Доход +30% за год', 'Автоматизация рутины', 'Свободный график'] },
+          3: { title: 'Личный бренд', steps: ['Красивый блог о жизни', 'YouTube / Reels о поездках', 'Аудитория 10 000', 'Коллаборации с креаторами', 'Свой визуальный стиль', 'Публикации и подкасты', 'Искренний сторителлинг', 'Комьюнити подписчиков'] },
+          5: { title: 'Языки и культура', steps: ['Английский свободно', 'Начать испанский / итал.', 'Разговорные клубы', 'Кино в оригинале', '20 книг по искусству', 'Изучать историю стран', 'Локальная кухня мира', 'Музыка разных культур'] },
+          6: { title: 'Друзья и общение', steps: ['Новые друзья в поездках', 'Живые встречи каждый мес', 'Творческое комьюнити', 'Тёплые ужины дома', 'Совместные поездки', 'Нетворкинг с креаторами', 'Писать близким открытки', 'Глубокие разговоры'] },
+          7: { title: 'Ментальная свобода', steps: ['Цифровой детокс', 'Утренние страницы', 'Медитация на природе', 'Жить в моменте', 'Отдых без чувства вины', 'Меньше вещей, больше опыта', 'Психолог', 'Дневник благодарности'] },
+          8: { title: 'Финансы и подушка', steps: ['Фонд путешествий', 'Подушка на 6 месяцев', 'Откладывать 20%', 'Пассивный доход', 'Мультивалютный счёт', 'Страховка для поездок', 'Учёт расходов', 'Минимализм в покупках'] }
+        }
+      },
+      {
+        id: 'study_start',
+        icon: '🎓',
+        title: 'Учёба и старт карьеры',
+        desc: 'Для студентов, джунов и смены профессии',
+        year: 'Старт 2027',
+        blocks: {
+          0: { title: 'Учёба и диплом', steps: ['Закрыть сессии на отлично', 'Написать сильный диплом', '2 профильных курса', 'База знаний в Notion', 'Учиться 2 ч каждый день', 'Участвовать в хакатонах', 'Получить сертификат', 'Конспектировать лекции'] },
+          1: { title: 'Старт карьеры', steps: ['Найти стажировку / оффер', 'Собрать 5 пет-проектов', 'Идеальное резюме и GitHub', 'Пройти 15 собеседований', 'Найти ментора-сеньора', 'Профиль в LinkedIn', 'Тестовые задания в срок', 'Получить рекомендации'] },
+          2: { title: 'Английский язык', steps: ['Уровень B2 к декабрю', '15 мин слов каждый день', 'Спикинг-клуб 2 раза/нед', 'Читать доки на английском', 'Сериалы с субтитрами', 'Подготовиться к интервью', 'Репетитор раз в неделю', 'Сдать пробный IELTS'] },
+          3: { title: 'Первые финансы', steps: ['Начать вести бюджет', 'Первая подушка на 3 мес', 'Откладывать 15% дохода', 'Подработка по профилю', 'Открыть накопительный счёт', 'Прочитать 3 книги о деньгах', 'Не брать кредиты', 'Накопить на ноутбук'] },
+          5: { title: 'Продуктивность', steps: ['План на день с вечера', 'Техника Помодоро', 'Без прокрастинации', 'Трекер учёбы и привычек', 'Порядок в файлах и ПК', 'Уменьшить соцсети вдвое', 'Итоги недели в вс', 'Утро без телефона'] },
+          6: { title: 'Нетворкинг и друзья', steps: ['Вступить в студ/IT-чат', 'Ходить на митапы раз/мес', 'Найти бадди по учёбе', 'Знакомства с рекрутерами', 'Встречи с друзьями', 'Командные проекты', 'Помогать однокурсникам', 'Активность в комьюнити'] },
+          7: { title: 'Здоровье и спорт', steps: ['Спать 7–8 часов', 'Спортзал или бег 3 р/нед', 'Утренняя зарядка', 'Готовить нормальную еду', 'Пить 2 л воды', 'Проверка зрения и спины', 'Прогулки каждый день', 'Меньше энергетиков'] },
+          8: { title: 'Хобби и отдых', steps: ['1 выходной без учёбы', 'Читать 12 книг для души', 'Настолки и кино с друзьями', 'Поездка летом с друзьями', 'Творческое хобби', 'Музыка и концерты', 'Порядок в комнате', 'Хвалить себя за прогресс'] }
+        }
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * 2. ЦВЕТОВЫЕ ТЕМЫ (5 ВАРИАНТОВ)
+     * =========================================================================
+     */
+    const THEMES = {
+      pastel: {
+        centerBlockBg: '#f1f5f9',
+        centerBlockBorder: '#cbd5e1',
+        yearBg: '#4f46e5',
+        yearText: '#ffffff',
+        directions: {
+          0: { blockBg: '#fef2f2', cellBg: '#ffffff', goalBg: '#fee2e2', border: '#fecaca', text: '#7f1d1d' },
+          1: { blockBg: '#fff7ed', cellBg: '#ffffff', goalBg: '#ffedd5', border: '#fed7aa', text: '#7c2d12' },
+          2: { blockBg: '#fefce8', cellBg: '#ffffff', goalBg: '#fef9c3', border: '#fde047', text: '#713f12' },
+          3: { blockBg: '#f0fdf4', cellBg: '#ffffff', goalBg: '#dcfce7', border: '#bbf7d0', text: '#14532d' },
+          5: { blockBg: '#ecfeff', cellBg: '#ffffff', goalBg: '#cffafe', border: '#a5f3fc', text: '#164e63' },
+          6: { blockBg: '#eff6ff', cellBg: '#ffffff', goalBg: '#dbeafe', border: '#bfdbfe', text: '#1e3a8a' },
+          7: { blockBg: '#f5f3ff', cellBg: '#ffffff', goalBg: '#ede9fe', border: '#ddd6fe', text: '#4c1d95' },
+          8: { blockBg: '#fdf2f8', cellBg: '#ffffff', goalBg: '#fce7f3', border: '#fbcfe8', text: '#831843' }
+        }
+      },
+      emerald: {
+        centerBlockBg: '#ecfdf5',
+        centerBlockBorder: '#6ee7b7',
+        yearBg: '#047857',
+        yearText: '#ffffff',
+        directions: {
+          0: { blockBg: '#f0fdf4', cellBg: '#ffffff', goalBg: '#bbf7d0', border: '#86efac', text: '#14532d' },
+          1: { blockBg: '#ecfdf5', cellBg: '#ffffff', goalBg: '#a7f3d0', border: '#6ee7b7', text: '#064e3b' },
+          2: { blockBg: '#f0fdfa', cellBg: '#ffffff', goalBg: '#99f6e4', border: '#5eead4', text: '#134e4a' },
+          3: { blockBg: '#f7fee7', cellBg: '#ffffff', goalBg: '#d9f99d', border: '#bef264', text: '#365314' },
+          5: { blockBg: '#ecfeff', cellBg: '#ffffff', goalBg: '#a5f3fc', border: '#67e8f9', text: '#164e63' },
+          6: { blockBg: '#f0fdf4', cellBg: '#ffffff', goalBg: '#dcfce7', border: '#86efac', text: '#166534' },
+          7: { blockBg: '#ecfdf5', cellBg: '#ffffff', goalBg: '#d1fae5', border: '#6ee7b7', text: '#065f46' },
+          8: { blockBg: '#f0fdfa', cellBg: '#ffffff', goalBg: '#ccfbf1', border: '#5eead4', text: '#115e59' }
+        }
+      },
+      lavender: {
+        centerBlockBg: '#f5f3ff',
+        centerBlockBorder: '#c4b5fd',
+        yearBg: '#6d28d9',
+        yearText: '#ffffff',
+        directions: {
+          0: { blockBg: '#f5f3ff', cellBg: '#ffffff', goalBg: '#ddd6fe', border: '#c4b5fd', text: '#4c1d95' },
+          1: { blockBg: '#faf5ff', cellBg: '#ffffff', goalBg: '#e9d5ff', border: '#d8b4fe', text: '#581c87' },
+          2: { blockBg: '#fdf4ff', cellBg: '#ffffff', goalBg: '#f5d0fe', border: '#f0abfc', text: '#701a75' },
+          3: { blockBg: '#eef2ff', cellBg: '#ffffff', goalBg: '#c7d2fe', border: '#a5b4fc', text: '#312e81' },
+          5: { blockBg: '#fdf2f8', cellBg: '#ffffff', goalBg: '#fbcfe8', border: '#f9a8d4', text: '#831843' },
+          6: { blockBg: '#eff6ff', cellBg: '#ffffff', goalBg: '#bfdbfe', border: '#93c5fd', text: '#1e3a8a' },
+          7: { blockBg: '#f5f3ff', cellBg: '#ffffff', goalBg: '#ede9fe', border: '#c4b5fd', text: '#5b21b6' },
+          8: { blockBg: '#faf5ff', cellBg: '#ffffff', goalBg: '#f3e8ff', border: '#d8b4fe', text: '#6b21a8' }
+        }
+      },
+      sunset: {
+        centerBlockBg: '#fff7ed',
+        centerBlockBorder: '#fdba74',
+        yearBg: '#c2410c',
+        yearText: '#ffffff',
+        directions: {
+          0: { blockBg: '#fff1f2', cellBg: '#ffffff', goalBg: '#fecdd3', border: '#fda4af', text: '#881337' },
+          1: { blockBg: '#fef2f2', cellBg: '#ffffff', goalBg: '#fecaca', border: '#fca5a5', text: '#7f1d1d' },
+          2: { blockBg: '#fff7ed', cellBg: '#ffffff', goalBg: '#fed7aa', border: '#fdba74', text: '#7c2d12' },
+          3: { blockBg: '#fffbeb', cellBg: '#ffffff', goalBg: '#fde68a', border: '#fcd34d', text: '#78350f' },
+          5: { blockBg: '#fefce8', cellBg: '#ffffff', goalBg: '#fef08a', border: '#fde047', text: '#713f12' },
+          6: { blockBg: '#fdf2f8', cellBg: '#ffffff', goalBg: '#fbcfe8', border: '#f9a8d4', text: '#831843' },
+          7: { blockBg: '#fff7ed', cellBg: '#ffffff', goalBg: '#ffedd5', border: '#fdba74', text: '#9a3412' },
+          8: { blockBg: '#fff1f2', cellBg: '#ffffff', goalBg: '#ffe4e6', border: '#fda4af', text: '#9f1239' }
+        }
+      },
+      mono: {
+        centerBlockBg: '#e2e8f0',
+        centerBlockBorder: '#94a3b8',
+        yearBg: '#0f172a',
+        yearText: '#ffffff',
+        directions: Object.fromEntries(
+          DIRECTION_INDICES.map(idx => [
+            idx,
+            { blockBg: '#f8fafc', cellBg: '#ffffff', goalBg: '#e2e8f0', border: '#cbd5e1', text: '#0f172a' }
+          ])
+        )
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 3. СОСТОЯНИЕ И LOCALSTORAGE
+     * =========================================================================
+     */
+    let state = {
+      cells: Array.from({ length: 9 }, () => Array(9).fill('')),
+      theme: 'pastel',
+      focusBlock: null // null = вся карта 9×9, 0..8 = режим фокуса 3×3
+    };
+
+    let activeDropdown = null; // { blockIdx, cellIdx, role, selectedCatId }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed.cells) && parsed.cells.length === 9) {
+            state.cells = parsed.cells;
+            state.theme = THEMES[parsed.theme] ? parsed.theme : 'pastel';
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('Ошибка чтения localStorage:', e);
+      }
+      state.cells[4][4] = '2027';
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          cells: state.cells,
+          theme: state.theme
+        }));
+        const statusEl = document.getElementById('autosave-status');
+        if (statusEl) {
+          statusEl.textContent = '✓ Сохранено';
+          setTimeout(() => { statusEl.textContent = '✓ Автосохранение включено'; }, 1000);
+        }
+      } catch (e) {
+        console.warn('Ошибка сохранения:', e);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 4. СИНХРОНИЗАЦИЯ ЯЧЕЕК И СЧЁТЧИКИ
+     * =========================================================================
+     */
+    function updateCellValue(blockIdx, cellIdx, value, skipTextareaUpdate = false) {
+      state.cells[blockIdx][cellIdx] = value;
+
+      if (blockIdx === 4 && cellIdx === 4) {
+        syncYearTitle(value);
+      }
+
+      // Двусторонняя синхронизация большой цели
+      if (blockIdx === 4 && cellIdx !== 4) {
+        state.cells[cellIdx][4] = value;
+        updateDOMCell(cellIdx, 4, value);
+      } else if (blockIdx !== 4 && cellIdx === 4) {
+        state.cells[4][blockIdx] = value;
+        updateDOMCell(4, blockIdx, value);
+      }
+
+      if (!skipTextareaUpdate) {
+        updateDOMCell(blockIdx, cellIdx, value);
+      } else {
+        const mirror = document.querySelector(`[data-mirror="${blockIdx}-${cellIdx}"]`);
+        if (mirror) mirror.textContent = value;
+      }
+
+      updateFilledCounter();
+      updateFocusBar();
+      saveState();
+    }
+
+    function updateDOMCell(blockIdx, cellIdx, value) {
+      const ta = document.querySelector(`[data-cell="${blockIdx}-${cellIdx}"]`);
+      if (ta && ta.value !== value) ta.value = value;
+      const mirror = document.querySelector(`[data-mirror="${blockIdx}-${cellIdx}"]`);
+      if (mirror) mirror.textContent = value;
+    }
+
+    function syncYearTitle(val) {
+      const titleEl = document.getElementById('sheet-title');
+      if (!titleEl) return;
+      const clean = (val || '').trim();
+      if (!clean) {
+        titleEl.textContent = 'Карта целей';
+      } else if (/^\d{4}$/.test(clean)) {
+        titleEl.textContent = `Карта целей на ${clean} год`;
+      } else {
+        titleEl.textContent = `Карта целей: ${clean}`;
+      }
+    }
+
+    function updateFilledCounter() {
+      let count = 0;
+      for (let b = 0; b < 9; b++) {
+        for (let c = 0; c < 9; c++) {
+          if ((state.cells[b][c] || '').trim() !== '') count++;
+        }
+      }
+      const headerEl = document.getElementById('header-filled-counter');
+      const sheetEl = document.getElementById('sheet-filled-counter');
+      if (headerEl) headerEl.textContent = `${count} / 81`;
+      if (sheetEl) sheetEl.textContent = `Заполнено: ${count} / 81`;
+    }
+
+    /**
+     * =========================================================================
+     * 5. УМНЫЙ ПОДБОР КАТЕГОРИИ И АВТОЗАПОЛНЕНИЕ ШАГОВ
+     * =========================================================================
+     */
+    function detectCategoryByGoalText(goalText) {
+      const lower = (goalText || '').toLowerCase().trim();
+      if (!lower) return null;
+
+      // Сначала точное или частичное совпадение по названиям целей
+      for (const cat of GOAL_LIBRARY) {
+        if (cat.name.toLowerCase().includes(lower) || lower.includes(cat.name.toLowerCase())) {
+          return cat;
+        }
+        if (cat.goals.some(g => g.toLowerCase() === lower)) {
+          return cat;
+        }
+      }
+
+      // Затем по ключевым словам
+      for (const cat of GOAL_LIBRARY) {
+        if (cat.keywords.some(kw => lower.includes(kw))) {
+          return cat;
+        }
+      }
+
+      return null;
+    }
+
+    function autofillBlockSteps(blockIdx) {
+      if (blockIdx === 4) {
+        // Для центрального блока — заполняем пустые большие цели
+        const defaultGoals = GOAL_LIBRARY.slice(0, 8).map(c => c.name);
+        let filled = 0;
+        DIRECTION_INDICES.forEach((dir, idx) => {
+          if (!(state.cells[4][dir] || '').trim()) {
+            updateCellValue(4, dir, defaultGoals[idx]);
+            filled++;
+          }
+        });
+        if (filled === 0) {
+          showToast('Все 8 больших целей уже заполнены!');
+        } else {
+          showToast(`Добавлено больших целей: ${filled} ✨`);
+        }
+        return;
+      }
+
+      const goalText = (state.cells[blockIdx][4] || '').trim();
+      let matchedCat = detectCategoryByGoalText(goalText);
+
+      // Если цель не задана или не распознана — берём категорию по индексу блока
+      if (!matchedCat) {
+        const fallbackIdx = DIRECTION_INDICES.indexOf(blockIdx);
+        matchedCat = GOAL_LIBRARY[fallbackIdx % GOAL_LIBRARY.length];
+        if (!goalText) {
+          updateCellValue(blockIdx, 4, matchedCat.name);
+        }
+      }
+
+      // Перемешиваем шаги выбранной категории, чтобы каждый клик мог давать свежие идеи
+      const existingSteps = new Set(
+        DIRECTION_INDICES.map(pos => (state.cells[blockIdx][pos] || '').trim()).filter(Boolean)
+      );
+
+      const available = matchedCat.steps
+        .filter(s => !existingSteps.has(s))
+        .sort(() => Math.random() - 0.5);
+
+      const hasEmpty = DIRECTION_INDICES.some(pos => !(state.cells[blockIdx][pos] || '').trim());
+
+      if (hasEmpty) {
+        // Заполняем только пустые ячейки
+        let i = 0;
+        DIRECTION_INDICES.forEach(pos => {
+          if (!(state.cells[blockIdx][pos] || '').trim() && available[i]) {
+            updateCellValue(blockIdx, pos, available[i++]);
+          }
+        });
+        showToast(`Шаги для «${state.cells[blockIdx][4]}» заполнены 🪄`);
+      } else {
+        // Если все 8 уже заполнены — обновляем свежим набором из категории
+        const shuffled = [...matchedCat.steps].sort(() => Math.random() - 0.5);
+        DIRECTION_INDICES.forEach((pos, idx) => {
+          updateCellValue(blockIdx, pos, shuffled[idx % shuffled.length]);
+        });
+        showToast(`Шаги для «${state.cells[blockIdx][4]}» обновлены 🎲`);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 6. ОТРИСОВКА СЕТКИ 9×9 И МИНИ-КАРТЫ
+     * =========================================================================
+     */
+    function renderGrid() {
+      const gridEl = document.getElementById('mandala-grid');
+      const sheetEl = document.getElementById('mandala-sheet');
+      const theme = THEMES[state.theme];
+
+      gridEl.innerHTML = '';
+
+      if (state.focusBlock !== null) {
+        sheetEl.classList.add('focus-mode');
+        sheetEl.classList.remove('min-w-[860px]');
+      } else {
+        sheetEl.classList.remove('focus-mode');
+        sheetEl.classList.add('min-w-[860px]');
+      }
+
+      for (let b = 0; b < 9; b++) {
+        if (state.focusBlock !== null && state.focusBlock !== b) continue;
+
+        const blockEl = document.createElement('div');
+        blockEl.className = 'mandala-inner-grid';
+        blockEl.dataset.block = b;
+
+        const isCenterBlock = b === 4;
+        const dirStyle = isCenterBlock ? null : theme.directions[b];
+
+        blockEl.style.backgroundColor = isCenterBlock ? theme.centerBlockBg : dirStyle.blockBg;
+        blockEl.style.border = `1.5px solid ${isCenterBlock ? theme.centerBlockBorder : dirStyle.border}`;
+
+        // Кнопки управления блоком (Волшебная палочка + Фокус)
+        const actionsWrap = document.createElement('div');
+        actionsWrap.className = 'block-actions no-export';
+
+        if (!isCenterBlock) {
+          const wandBtn = document.createElement('button');
+          wandBtn.type = 'button';
+          wandBtn.className = 'block-action-btn';
+          wandBtn.title = 'Заполнить 8 шагов автоматически';
+          wandBtn.innerHTML = '🪄';
+          wandBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            autofillBlockSteps(b);
+          });
+          actionsWrap.appendChild(wandBtn);
+        }
+
+        const focusBtn = document.createElement('button');
+        focusBtn.type = 'button';
+        focusBtn.className = 'block-action-btn';
+        focusBtn.title = state.focusBlock === b ? 'Вернуться к 9×9' : 'Открыть блок крупно (Фокус 3×3)';
+        focusBtn.innerHTML = state.focusBlock === b ? '✕' : '⤢';
+        focusBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setFocusBlock(state.focusBlock === b ? null : b);
+        });
+        actionsWrap.appendChild(focusBtn);
+        blockEl.appendChild(actionsWrap);
+
+        // 9 ячеек внутри блока
+        for (let c = 0; c < 9; c++) {
+          const cellEl = document.createElement('div');
+          cellEl.className = 'mandala-cell';
+
+          const isYearCell = b === 4 && c === 4;
+          const isBigGoalCell = (b === 4 && c !== 4) || (b !== 4 && c === 4);
+
+          if (isYearCell) {
+            cellEl.classList.add('cell-is-year');
+            cellEl.style.backgroundColor = theme.yearBg;
+            cellEl.style.color = theme.yearText;
+            cellEl.style.border = `1px solid ${theme.yearBg}`;
+          } else if (isBigGoalCell) {
+            cellEl.classList.add('cell-is-goal');
+            const gDir = b === 4 ? theme.directions[c] : theme.directions[b];
+            cellEl.style.backgroundColor = gDir.goalBg;
+            cellEl.style.color = gDir.text;
+            cellEl.style.border = `1px solid ${gDir.border}`;
+          } else {
+            cellEl.style.backgroundColor = dirStyle.cellBg;
+            cellEl.style.color = '#1e293b';
+            cellEl.style.border = `1px solid ${dirStyle.border}`;
+          }
+
+          const textarea = document.createElement('textarea');
+          textarea.className = 'cell-textarea';
+          textarea.dataset.cell = `${b}-${c}`;
+          textarea.value = state.cells[b][c] || '';
+          textarea.rows = 3;
+          textarea.spellcheck = false;
+
+          if (isYearCell) {
+            textarea.style.fontWeight = '800';
+            textarea.style.fontSize = 'clamp(13px, 1.35vw, 19px)';
+            textarea.placeholder = '2027';
+          } else if (isBigGoalCell) {
+            textarea.style.fontWeight = '700';
+            textarea.placeholder = 'Большая цель...';
+          } else {
+            textarea.placeholder = 'Шаг...';
+          }
+
+          textarea.addEventListener('input', (e) => {
+            updateCellValue(b, c, e.target.value, true);
+          });
+
+          const mirror = document.createElement('div');
+          mirror.className = 'pdf-text-mirror';
+          mirror.dataset.mirror = `${b}-${c}`;
+          mirror.textContent = state.cells[b][c] || '';
+          if (isYearCell) {
+            mirror.style.fontWeight = '800';
+            mirror.style.fontSize = '16px';
+          } else if (isBigGoalCell) {
+            mirror.style.fontWeight = '700';
+            mirror.style.fontSize = '11px';
+          }
+
+          const ddBtn = document.createElement('button');
+          ddBtn.type = 'button';
+          ddBtn.className = 'cell-dropdown-btn no-export';
+          ddBtn.title = 'Выбрать из библиотеки вариантов';
+          ddBtn.textContent = '▼';
+          ddBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openDropdown(b, c, cellEl);
+          });
+
+          cellEl.appendChild(textarea);
+          cellEl.appendChild(mirror);
+          cellEl.appendChild(ddBtn);
+          blockEl.appendChild(cellEl);
+        }
+
+        gridEl.appendChild(blockEl);
+      }
+
+      syncYearTitle(state.cells[4][4]);
+      updateFilledCounter();
+      updateModeButtons();
+      updateFocusBar();
+    }
+
+    function updateModeButtons() {
+      const fullBtn = document.getElementById('btn-mode-full');
+      const focusBtn = document.getElementById('btn-mode-focus');
+      const isFocus = state.focusBlock !== null;
+
+      fullBtn.classList.toggle('bg-white', !isFocus);
+      fullBtn.classList.toggle('text-indigo-700', !isFocus);
+      fullBtn.classList.toggle('shadow-xs', !isFocus);
+      fullBtn.classList.toggle('text-slate-600', isFocus);
+
+      focusBtn.classList.toggle('bg-white', isFocus);
+      focusBtn.classList.toggle('text-indigo-700', isFocus);
+      focusBtn.classList.toggle('shadow-xs', isFocus);
+      focusBtn.classList.toggle('text-slate-600', !isFocus);
+    }
+
+    function setFocusBlock(blockIdx) {
+      state.focusBlock = blockIdx;
+      closeDropdown();
+      renderGrid();
+    }
+
+    function updateFocusBar() {
+      const bar = document.getElementById('focus-bar');
+      const titleEl = document.getElementById('focus-block-title');
+      const minimapEl = document.getElementById('focus-minimap');
+      const autofillBtn = document.getElementById('btn-autofill-block');
+
+      if (state.focusBlock === null) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+
+      if (state.focusBlock === 4) {
+        titleEl.textContent = `Центральный блок (${state.cells[4][4] || 'Год'})`;
+        autofillBtn.innerHTML = '<span>🎲</span><span>Заполнить цели</span>';
+      } else {
+        const goalName = (state.cells[state.focusBlock][4] || '').trim() || `Блок #${state.focusBlock + 1}`;
+        titleEl.textContent = goalName;
+        autofillBtn.innerHTML = '<span>🎲</span><span>Заполнить шаги</span>';
+      }
+
+      // Отрисовка мини-карты 3×3
+      minimapEl.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `w-4 h-4 rounded-xs transition cursor-pointer ${
+          i === state.focusBlock
+            ? 'bg-indigo-600 scale-110'
+            : i === 4
+              ? 'bg-indigo-200 hover:bg-indigo-300'
+              : 'bg-slate-200 hover:bg-indigo-200'
+        }`;
+        dot.title = i === 4 ? 'Центральный блок' : (state.cells[i][4] || `Блок ${i + 1}`);
+        dot.addEventListener('click', () => setFocusBlock(i));
+        minimapEl.appendChild(dot);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 7. УМНЫЙ POPOVER-СПИСОК С ПОИСКОМ И 16 КАТЕГОРИЯМИ
+     * =========================================================================
+     */
+    function openDropdown(blockIdx, cellIdx, anchorEl) {
+      const menu = document.getElementById('dropdown-menu');
+      const searchInput = document.getElementById('dd-search-input');
+
+      let role = 'step';
+      if (blockIdx === 4 && cellIdx === 4) role = 'year';
+      else if ((blockIdx === 4 && cellIdx !== 4) || (blockIdx !== 4 && cellIdx === 4)) role = 'goal';
+
+      // Для шага автоматически определяем категорию по большой цели этого блока
+      let selectedCatId = 'all';
+      if (role === 'step') {
+        const parentGoal = state.cells[blockIdx][4] || '';
+        const detected = detectCategoryByGoalText(parentGoal);
+        selectedCatId = detected ? detected.id : GOAL_LIBRARY[0].id;
+      }
+
+      activeDropdown = { blockIdx, cellIdx, role, selectedCatId };
+      searchInput.value = '';
+
+      renderDropdownContent();
+
+      // Позиционирование Popover внутри экрана
+      menu.classList.remove('hidden');
+      const rect = anchorEl.getBoundingClientRect();
+      const menuWidth = Math.min(320, window.innerWidth - 20);
+      const menuHeight = Math.min(380, menu.scrollHeight || 360);
+
+      let left = rect.left;
+      if (left + menuWidth > window.innerWidth - 10) {
+        left = window.innerWidth - menuWidth - 10;
+      }
+      if (left < 10) left = 10;
+
+      let top = rect.bottom + 5;
+      if (top + menuHeight > window.innerHeight - 10) {
+        top = Math.max(10, rect.top - menuHeight - 5);
+      }
+
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+
+      setTimeout(() => searchInput.focus(), 20);
+    }
+
+    function renderDropdownContent() {
+      if (!activeDropdown) return;
+      const { blockIdx, cellIdx, role, selectedCatId } = activeDropdown;
+      const query = document.getElementById('dd-search-input').value.trim().toLowerCase();
+      const catBar = document.getElementById('dd-categories-bar');
+      const listEl = document.getElementById('dd-options-list');
+
+      listEl.innerHTML = '';
+
+      // 1. Роль: Центральный год
+      if (role === 'year') {
+        catBar.classList.add('hidden');
+        const filtered = YEAR_SUGGESTIONS.filter(y => y.toLowerCase().includes(query));
+        renderOptionButtons(listEl, filtered, blockIdx, cellIdx);
+        return;
+      }
+
+      // 2. Роль: Большая цель (16 категорий)
+      if (role === 'goal') {
+        catBar.classList.add('hidden');
+        const matched = [];
+        GOAL_LIBRARY.forEach(cat => {
+          const goals = cat.goals.filter(g => g.toLowerCase().includes(query) || cat.name.toLowerCase().includes(query));
+          if (goals.length) {
+            matched.push({ cat, items: goals });
+          }
+        });
+
+        if (!matched.length) {
+          listEl.innerHTML = '<div class="px-3.5 py-4 text-center text-slate-400 text-xs">Ничего не найдено — напишите свой вариант</div>';
+          return;
+        }
+
+        matched.forEach(({ cat, items }) => {
+          const header = document.createElement('div');
+          header.className = 'px-3 py-1 text-[11px] font-bold text-slate-400 bg-slate-50/80 sticky top-0';
+          header.textContent = `${cat.icon} ${cat.name}`;
+          listEl.appendChild(header);
+          renderOptionButtons(listEl, items, blockIdx, cellIdx);
+        });
+        return;
+      }
+
+      // 3. Роль: Шаг / краткосрочная цель (умный подбор + переключатель 16 категорий)
+      catBar.classList.remove('hidden');
+      catBar.innerHTML = '';
+
+      GOAL_LIBRARY.forEach(cat => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        const isActive = cat.id === selectedCatId && !query;
+        chip.className = `shrink-0 px-2 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+          isActive
+            ? 'bg-indigo-600 text-white'
+            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        }`;
+        chip.textContent = `${cat.icon} ${cat.name.split(' ')[0]}`;
+        chip.title = cat.name;
+        chip.addEventListener('click', (e) => {
+          e.stopPropagation();
+          activeDropdown.selectedCatId = cat.id;
+          document.getElementById('dd-search-input').value = '';
+          renderDropdownContent();
+        });
+        catBar.appendChild(chip);
+      });
+
+      // Если пользователь ввёл поиск — ищем по ВСЕМ 200+ шагам
+      if (query) {
+        let totalFound = 0;
+        GOAL_LIBRARY.forEach(cat => {
+          const hits = cat.steps.filter(s => s.toLowerCase().includes(query));
+          if (hits.length) {
+            totalFound += hits.length;
+            const header = document.createElement('div');
+            header.className = 'px-3 py-1 text-[11px] font-bold text-slate-400 bg-slate-50';
+            header.textContent = `${cat.icon} ${cat.name}`;
+            listEl.appendChild(header);
+            renderOptionButtons(listEl, hits, blockIdx, cellIdx);
+          }
+        });
+        if (totalFound === 0) {
+          listEl.innerHTML = '<div class="px-3.5 py-4 text-center text-slate-400 text-xs">Ничего не найдено — напишите свой вариант</div>';
+        }
+      } else {
+        const activeCat = GOAL_LIBRARY.find(c => c.id === selectedCatId) || GOAL_LIBRARY[0];
+        const header = document.createElement('div');
+        header.className = 'px-3 py-1.5 text-[11px] font-bold text-indigo-600 bg-indigo-50/50 border-b border-indigo-100/60';
+        header.textContent = `${activeCat.icon} ${activeCat.name} (${activeCat.steps.length} шагов)`;
+        listEl.appendChild(header);
+        renderOptionButtons(listEl, activeCat.steps, blockIdx, cellIdx);
+      }
+    }
+
+    function renderOptionButtons(container, items, blockIdx, cellIdx) {
+      items.forEach(text => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left px-3.5 py-1.5 text-slate-700 hover:bg-indigo-50 hover:text-indigo-800 transition cursor-pointer block leading-snug';
+        btn.textContent = text;
+        btn.addEventListener('click', () => {
+          updateCellValue(blockIdx, cellIdx, text);
+          closeDropdown();
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    function closeDropdown() {
+      document.getElementById('dropdown-menu').classList.add('hidden');
+      activeDropdown = null;
+    }
+
+    /**
+     * =========================================================================
+     * 8. ШАБЛОНЫ, ОЧИСТКА И ЭКСПОРТ В PDF
+     * =========================================================================
+     */
+    function renderTemplatesMenu() {
+      const listEl = document.getElementById('templates-list');
+      listEl.innerHTML = '';
+
+      TEMPLATES_2027.forEach(tpl => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left px-3 py-2 hover:bg-indigo-50 transition cursor-pointer flex items-start gap-2.5';
+        btn.innerHTML = `
+          <span class="text-base leading-none mt-0.5">${tpl.icon}</span>
+          <div>
+            <div class="text-xs font-bold text-slate-800">${tpl.title}</div>
+            <div class="text-[11px] text-slate-500">${tpl.desc}</div>
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          applyTemplate(tpl);
+          document.getElementById('templates-menu').classList.add('hidden');
+        });
+        listEl.appendChild(btn);
+      });
+    }
+
+    function applyTemplate(tpl) {
+      state.cells = Array.from({ length: 9 }, () => Array(9).fill(''));
+      state.cells[4][4] = tpl.year;
+
+      DIRECTION_INDICES.forEach(dir => {
+        const bData = tpl.blocks[dir];
+        if (!bData) return;
+        state.cells[4][dir] = bData.title;
+        state.cells[dir][4] = bData.title;
+        DIRECTION_INDICES.forEach((pos, idx) => {
+          state.cells[dir][pos] = bData.steps[idx] || '';
+        });
+      });
+
+      saveState();
+      renderGrid();
+      showToast(`Загружен шаблон: ${tpl.title} ✨`);
+    }
+
+    async function downloadPDF() {
+      const btn = document.getElementById('btn-download-pdf');
+      const btnText = document.getElementById('pdf-btn-text');
+      const sheetEl = document.getElementById('mandala-sheet');
+
+      if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
+        showToast('Библиотеки PDF ещё загружаются, попробуйте через секунду', 'error');
+        return;
+      }
+
+      const prevFocus = state.focusBlock;
+      if (prevFocus !== null) {
+        state.focusBlock = null;
+        renderGrid();
+      }
+
+      closeDropdown();
+      btn.disabled = true;
+      btnText.textContent = 'Создаём PDF...';
+      sheetEl.classList.add('exporting-pdf');
+
+      try {
+        await new Promise(r => setTimeout(r, 120));
+
+        const canvas = await html2canvas(sheetEl, {
+          scale: 2.3,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          logging: false
+        });
+
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+        const pageW = pdf.internal.pageSize.getWidth();
+        const pageH = pdf.internal.pageSize.getHeight();
+        const margin = 7;
+        const maxW = pageW - margin * 2;
+        const maxH = pageH - margin * 2;
+
+        const ratio = canvas.width / canvas.height;
+        let renderW = maxW;
+        let renderH = renderW / ratio;
+        if (renderH > maxH) {
+          renderH = maxH;
+          renderW = renderH * ratio;
+        }
+
+        const x = (pageW - renderW) / 2;
+        const y = (pageH - renderH) / 2;
+
+        pdf.addImage(imgData, 'PNG', x, y, renderW, renderH, undefined, 'FAST');
+
+        const safeName = (state.cells[4][4] || '2027').replace(/[^a-zA-Zа-яА-Я0-9_-]/g, '_');
+        pdf.save(`karta-celey-${safeName}.pdf`);
+        showToast('PDF-файл успешно скачан! 🎉');
+      } catch (err) {
+        console.error('Ошибка PDF:', err);
+        showToast('Ошибка генерации PDF. Попробуйте кнопку «Печать».', 'error');
+      } finally {
+        sheetEl.classList.remove('exporting-pdf');
+        btn.disabled = false;
+        btnText.textContent = 'Скачать PDF';
+        if (prevFocus !== null) {
+          state.focusBlock = prevFocus;
+          renderGrid();
+        }
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-all duration-300 ${
+        type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'
+      }`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2600);
+    }
+
+    /**
+     * =========================================================================
+     * 9. СОБЫТИЯ И СТАРТ
+     * =========================================================================
+     */
+    function initEvents() {
+      // Меню шаблонов
+      const tplBtn = document.getElementById('btn-templates-toggle');
+      const tplMenu = document.getElementById('templates-menu');
+      tplBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeDropdown();
+        tplMenu.classList.toggle('hidden');
+      });
+
+      // Режим вида
+      document.getElementById('btn-mode-full').addEventListener('click', () => setFocusBlock(null));
+      document.getElementById('btn-mode-focus').addEventListener('click', () => {
+        setFocusBlock(state.focusBlock === null ? 4 : state.focusBlock);
+      });
+
+      // Выбор темы
+      const themeSelect = document.getElementById('theme-select');
+      themeSelect.value = state.theme;
+      themeSelect.addEventListener('change', (e) => {
+        state.theme = e.target.value;
+        saveState();
+        renderGrid();
+      });
+
+      // Очистка
+      document.getElementById('btn-clear-all').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-cancel-clear').addEventListener('click', () => {
+        document.getElementById('confirm-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-confirm-clear').addEventListener('click', () => {
+        state.cells = Array.from({ length: 9 }, () => Array(9).fill(''));
+        state.cells[4][4] = '2027';
+        state.focusBlock = null;
+        saveState();
+        renderGrid();
+        document.getElementById('confirm-modal').classList.add('hidden');
+        showToast('Карта очищена');
+      });
+
+      // Печать и PDF
+      document.getElementById('btn-print').addEventListener('click', () => window.print());
+      document.getElementById('btn-download-pdf').addEventListener('click', downloadPDF);
+
+      // Кнопки панели фокуса
+      document.getElementById('btn-exit-focus').addEventListener('click', () => setFocusBlock(null));
+      document.getElementById('btn-prev-block').addEventListener('click', () => {
+        if (state.focusBlock !== null) setFocusBlock((state.focusBlock + 8) % 9);
+      });
+      document.getElementById('btn-next-block').addEventListener('click', () => {
+        if (state.focusBlock !== null) setFocusBlock((state.focusBlock + 1) % 9);
+      });
+      document.getElementById('btn-autofill-block').addEventListener('click', () => {
+        if (state.focusBlock !== null) autofillBlockSteps(state.focusBlock);
+      });
+
+      // Поиск и кнопка ручного ввода внутри Popover
+      document.getElementById('dd-search-input').addEventListener('input', renderDropdownContent);
+      document.getElementById('dd-custom-btn').addEventListener('click', () => {
+        if (!activeDropdown) return;
+        const { blockIdx, cellIdx } = activeDropdown;
+        closeDropdown();
+        const ta = document.querySelector(`[data-cell="${blockIdx}-${cellIdx}"]`);
+        if (ta) { ta.focus(); ta.select(); }
+      });
+
+      // Закрытие всплывающих окон по клику вне и Escape
+      document.addEventListener('click', (e) => {
+        const dd = document.getElementById('dropdown-menu');
+        if (!dd.classList.contains('hidden') && !dd.contains(e.target)) {
+          closeDropdown();
+        }
+        if (!tplMenu.classList.contains('hidden') && !tplMenu.contains(e.target) && !tplBtn.contains(e.target)) {
+          tplMenu.classList.add('hidden');
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeDropdown();
+          tplMenu.classList.add('hidden');
+          document.getElementById('confirm-modal').classList.add('hidden');
+        }
+      });
+    }
+
+    // Старт
+    loadState();
+    renderTemplatesMenu();
+    initEvents();
+    renderGrid();
+  </script>
+</body>
+</html>
